@@ -1,0 +1,8 @@
+{
+  "uuid": "snaptext@ishaan",
+  "name": "SnapText",
+  "description": "Select a screen region for local text extraction.",
+  "shell-version": ["51"],
+  "version": 1,
+  "settings-schema": "org.gnome.shell.extensions.snaptext"
+}

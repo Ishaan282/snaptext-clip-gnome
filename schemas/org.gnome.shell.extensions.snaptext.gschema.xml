@@ -1,0 +1,29 @@
+<schemalist>
+  <schema id="org.gnome.shell.extensions.snaptext" path="/org/gnome/shell/extensions/snaptext/">
+    <key name="shortcut" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;t']</default>
+      <summary>Keyboard shortcut to start text selection</summary>
+    </key>
+    <key name="ocr-languages" type="as">
+      <default>['eng']</default>
+      <summary>Languages used for text recognition</summary>
+    </key>
+    <key name="auto-copy" type="b">
+      <default>true</default>
+      <summary>Copy recognized text automatically</summary>
+    </key>
+    <key name="overlay-opacity" type="u">
+      <range min="10" max="80"/>
+      <default>42</default>
+      <summary>Opacity of the dimmed screen outside the selection</summary>
+    </key>
+    <key name="highlight-text" type="b">
+      <default>true</default>
+      <summary>Highlight recognized text regions</summary>
+    </key>
+    <key name="show-results-in-overlay" type="b">
+      <default>true</default>
+      <summary>Show recognized text in the selection overlay</summary>
+    </key>
+  </schema>
+</schemalist>
