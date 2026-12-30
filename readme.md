@@ -1,84 +1,58 @@
 # SnapText
 
-SnapText is a GNOME Shell extension for selecting a screen region before local OCR. It is being developed for Fedora 45 and GNOME Shell 51 as a native Clutter/St experience inspired by PowerToys Text Extractor.
+Copy text from anything on your screen: images, videos, error dialogs, apps that don't let you select.
 
-## Current implementation
+I run Fedora 45 with GNOME 51 and missed the Windows Text Extractor (`Win` + `Shift` + `T`). I couldn't find an official extension that did this on GNOME 51, so I built one.
 
-Phases 1 through 5 are implemented:
+Everything runs on your computer. Text recognition uses [Tesseract](https://github.com/tesseract-ocr/tesseract); nothing is uploaded and no screenshots are saved.
 
-- GNOME Shell 51 extension metadata and a GSettings schema.
-- `Super` + `Shift` + `T` activates the overlay; pressing it again closes the current session.
-- A modal, fullscreen selection surface dims everything outside the rectangular selection, draws a white frame and corner handles, and uses a crosshair cursor.
-- Drag in either direction to select or adjust a region. `Escape`, right-click, or the close button cancels from the overlay. Display-layout changes also close it cleanly.
-- The overlay opacity and automatic-copy settings are applied. OCR currently uses the configured language codes and Tesseract's sparse-text segmentation mode.
-- GNOME's `Shell.Screenshot.screenshot_area()` captures only the selected rectangle, after the overlay is removed.
-- Tesseract runs asynchronously with PNG bytes piped to its standard input. Successful non-empty results are copied to the clipboard when automatic copying is enabled.
-- Captured PNG bytes are held only for the current OCR request; there are no persistent screenshot files or full-screen crops.
-
-OCR bounding boxes, selectable per-region text, an in-overlay result view, and the floating toolbar remain future phases. The recognized text is currently delivered through the clipboard rather than stored in extension history.
-
-## Fedora installation
-
-Install the GNOME Shell and GJS runtime plus schema compiler:
+## Install
 
 ```sh
-sudo dnf install gnome-shell gjs glib2 tesseract tesseract-langpack-eng
+sudo dnf install tesseract tesseract-langpack-eng
+./install.sh
 ```
 
-Install from a checkout:
+Then log out and back in. The installer first tests SnapText in a separate, invisible GNOME session, so a broken version never reaches your desktop.
 
-```sh
-EXT_DIR="$HOME/.local/share/gnome-shell/extensions/snaptext@ishaan"
-mkdir -p "$EXT_DIR"
-cp -r metadata.json extension.js stylesheet.css capture services ui schemas "$EXT_DIR/"
-glib-compile-schemas "$EXT_DIR/schemas"
-```
+Updating, reinstalling, uninstalling and moving to a new GNOME version are covered in [docs/INSTALL.md](docs/INSTALL.md).
 
-Log out and back in so the running Shell discovers the newly copied extension, then enable it:
+## Use
 
-```sh
-gnome-extensions enable snaptext@ishaan
-```
+1. Press `Super` + `Shift` + `T`, or choose **Select text** from the panel icon.
+2. Drag over the text. It is highlighted and copied right away.
+3. To copy only a part, drag across those words and press the small copy button or `Ctrl` + `C`.
 
-On X11, `Alt`+`F2`, then `r` restarts Shell; on Wayland, use a logout/login instead.
+| Action | How |
+| --- | --- |
+| Select all recognized text | `Ctrl` + `A` |
+| Copy everything | **Copy all text** |
+| Pick another area | Back button, or drag outside the text |
+| Close | `Esc`, right-click, or the close button |
 
-## Development and debugging
+## Settings
 
-After source changes, copy the changed files to the installed extension directory and rerun `glib-compile-schemas` after schema edits. Inspect Shell errors with:
+Open **Settings** from the panel icon, or SnapText's row in the Extensions app. You can change the shortcut, panel icon, confirmations, automatic copying, line joining, highlight color, dimming and languages.
 
-```sh
-journalctl --user -f -o cat /usr/bin/gnome-shell
-```
+**Low-contrast mode** finds more faint or dimmed text, but can misread clear text, so it is off by default.
 
-You can also inspect the extension state and settings with:
+To add a language, install its package (for example `sudo dnf install tesseract-langpack-deu`) and reopen Settings.
 
-```sh
-gnome-extensions info snaptext@ishaan
-gsettings list-recursively org.gnome.shell.extensions.snaptext
-```
+## Known limits
 
-Validate the schema from the checkout with `glib-compile-schemas --strict --dry-run schemas`. After installing changes, enable the extension and watch the Shell journal for JavaScript and runtime errors.
+- Multiple monitors and display scaling have not been tested yet.
+- Very small or faint text can be missed.
 
-## GNOME API notes
+## Code layout
 
-This version targets GNOME Shell 51. Extension keybindings use `Main.wm.addKeybinding()` / `removeKeybinding()`, the modal overlay uses `Main.pushModal()` / `popModal()`, and cursor shapes are set through `global.stage.set_cursor_type()`. These are GNOME Shell extension APIs rather than stable cross-desktop JavaScript APIs; recheck them on Shell upgrades. Escape is handled during stage event capture so it remains available while the modal overlay owns keyboard focus. A monitor-layout change cancels the active selection so actor geometry cannot remain stale.
+For a plain-language overview, see [docs/how-it-works.md](docs/how-it-works.md).
 
-Capture uses `Shell.Screenshot.screenshot_area()` to write only the selected area to an in-memory PNG stream after the overlay is removed. Stage-space selection coordinates are passed directly; screenshot capture applies output scaling internally. Mixed-scale and multi-monitor coordinate behavior still needs live validation on those display setups.
-
-## Packaging
-
-From the project root, create an extension archive with:
-
-```sh
-gnome-extensions pack --force --out-dir=. \
-  --extra-source=capture \
-  --extra-source=services \
-  --extra-source=ui \
-  .
-```
-
-The resulting archive can be installed with `gnome-extensions install --force snaptext@ishaan.shell-extension.zip`.
-
-## Performance validation
-
-For this selection-only phase, verify idle behavior by leaving the extension enabled without opening the overlay and observing the Shell process with `pidstat -p "$(pgrep -n gnome-shell)" 1`. There is no polling loop, subprocess, or background OCR work. Capture and OCR latency instrumentation and repeated-use memory measurements will be added with those phases; no benchmark results are claimed here.
+| Path | Purpose |
+| --- | --- |
+| [extension.js](extension.js) | Start and stop, panel icon, shortcut, recognition job |
+| [ui/selection.js](ui/selection.js) | Fullscreen overlay and text selection |
+| [capture/screenshot.js](capture/screenshot.js) | Captures the selected area in memory |
+| [services/ocr.js](services/ocr.js) | Runs Tesseract and reads word positions |
+| [prefs.js](prefs.js) | Settings window |
+| [schemas/](schemas/) | Settings and their defaults |
+| [tests/](tests/) | The test that the installer runs |

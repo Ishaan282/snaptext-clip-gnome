@@ -3,51 +3,53 @@
 }
 
 .snaptext-selection-frame {
-  border: 2px solid #fff;
+  border: 1px solid rgba(255, 255, 255, 0.7);
   background-color: transparent;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
 }
 
 .snaptext-selection-handle {
-  width: 8px;
-  height: 8px;
   background-color: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.4);
+}
+
+.snaptext-highlight {
+  border-radius: 3px;
 }
 
 .snaptext-toolbar {
-  spacing: 6px;
-  padding: 5px 6px 5px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 24px;
-  background-color: rgba(25, 28, 33, 0.94);
-  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.42);
+  spacing: 4px;
+  padding: 5px;
+  border-radius: 8px;
+  color: #1b1b1b;
+  background-color: rgba(243, 243, 243, 0.96);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
 .snaptext-hint {
-  color: #fff;
+  padding: 0 8px;
   font-size: 13px;
-  font-weight: 500;
 }
 
-.snaptext-close-button {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 15px;
-  background-color: rgba(255, 255, 255, 0.1);
+.snaptext-button {
+  padding: 7px 9px;
+  border-radius: 5px;
+  color: #1b1b1b;
+  font-size: 13px;
+  background-color: transparent;
 }
 
-.snaptext-close-button:hover,
-.snaptext-close-button:focus {
-  background-color: rgba(255, 255, 255, 0.22);
+.snaptext-button:hover,
+.snaptext-button:focus {
+  background-color: rgba(0, 0, 0, 0.08);
 }
 
-.snaptext-close-button:active {
-  background-color: rgba(255, 255, 255, 0.32);
+.snaptext-button:active {
+  background-color: rgba(0, 0, 0, 0.16);
 }
 
-.snaptext-close-icon {
-  color: #fff;
-  icon-size: 14px;
+.snaptext-button-content {
+  spacing: 8px;
+}
+
+.snaptext-icon {
+  icon-size: 16px;
 }

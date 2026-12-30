@@ -1,6 +1,6 @@
 <schemalist>
   <schema id="org.gnome.shell.extensions.snaptext" path="/org/gnome/shell/extensions/snaptext/">
-    <key name="shortcut" type="as">
+    <key name="snaptext-shortcut" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;t']</default>
       <summary>Keyboard shortcut to start text selection</summary>
     </key>
@@ -24,6 +24,26 @@
     <key name="show-results-in-overlay" type="b">
       <default>true</default>
       <summary>Show recognized text in the selection overlay</summary>
+    </key>
+    <key name="highlight-color" type="s">
+      <default>'#0078d7'</default>
+      <summary>Highlight color as #rrggbb</summary>
+    </key>
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Show the icon in the top panel</summary>
+    </key>
+    <key name="show-notifications" type="b">
+      <default>true</default>
+      <summary>Show confirmations; errors are always shown</summary>
+    </key>
+    <key name="join-lines" type="b">
+      <default>false</default>
+      <summary>Copy text without line breaks</summary>
+    </key>
+    <key name="low-contrast" type="b">
+      <default>false</default>
+      <summary>Use adaptive thresholding for faint text</summary>
     </key>
   </schema>
 </schemalist>
