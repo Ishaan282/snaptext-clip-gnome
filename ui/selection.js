@@ -8,6 +8,13 @@ const MIN_SELECTION_SIZE = 2;
 const HANDLE_LENGTH = 28;
 const HANDLE_THICKNESS = 4;
 const HIGHLIGHT_PADDING = 3;
+// How close to a word a press still starts a text selection.
+const WORD_HIT_DISTANCE = 6;
+// Matches .snaptext-grip in the stylesheet.
+const GRIP_SIZE = 16;
+// Longest pause and movement between the clicks of a double or triple click.
+const CLICK_TIME = 400;
+const CLICK_DISTANCE = 6;
 const SELECT_HINT = 'Drag to select · Esc or right-click to cancel';
 
 const DEFAULT_COLOR = '#0078d7';
@@ -29,6 +36,10 @@ export class SelectionOverlay {
         this._highlights = [];
         this._range = null;
         this._textAnchor = null;
+        this._lastClick = null;
+        // From the pointer to the point that picks the word, while dragging.
+        this._dragOffset = {x: 0, y: 0};
+        this._reading = false;
 
         this._root = new St.Widget({
             name: 'snaptext-selection-overlay',
@@ -60,6 +71,7 @@ export class SelectionOverlay {
         });
 
         this._toolbar = new St.BoxLayout({style_class: 'snaptext-toolbar', reactive: true});
+        this._toolbar.set_cursor_type(Clutter.CursorType.DEFAULT);
         this._backButton = this._addButton(this._toolbar, 'go-previous-symbolic', 'Select another area',
             () => this._reset());
         this._copyAllButton = this._addButton(this._toolbar, 'edit-copy-symbolic', 'Copy all text',
@@ -78,9 +90,22 @@ export class SelectionOverlay {
             reactive: true,
             visible: false,
         });
+        this._floating.set_cursor_type(Clutter.CursorType.DEFAULT);
         this._addButton(this._floating, 'edit-copy-symbolic', 'Copy selected text',
             () => this._copySelected());
         this._root.add_child(this._floating);
+
+        // Dragged to move the start or end of the text selection.
+        [this._startGrip, this._endGrip] = Array.from({length: 2}, () => {
+            const grip = new St.Widget({
+                style_class: 'snaptext-grip',
+                reactive: true,
+                visible: false,
+            });
+            grip.set_cursor_type(Clutter.CursorType.GRAB);
+            this._root.add_child(grip);
+            return grip;
+        });
 
         this._connect(this._root, 'button-press-event', this._onButtonPress.bind(this));
         this._connect(this._root, 'motion-event', this._onMotion.bind(this));
@@ -156,6 +181,7 @@ export class SelectionOverlay {
         if (this._closed || !this._selection)
             return;
 
+        this._reading = false;
         const {x, y, width, height} = this._selection;
         this._words = lines.flatMap((words, line) => words.map(word => ({
             text: word.text,
@@ -165,14 +191,22 @@ export class SelectionOverlay {
             width: word.width * width,
             height: word.height * height,
         })));
+        // Selection positions count characters, plus one between words.
+        const layout = this._hint.create_pango_layout('');
+        let start = 0;
+        for (const word of this._words) {
+            word.start = start;
+            word.stops = this._caretStops(layout, word);
+            start += word.stops.length;
+        }
         if (this._words.length === 0) {
             this._setToolbar('No text found · Drag to try again', false);
+            this._updateCursor();
             return;
         }
 
         if (this._settings.get_boolean('highlight-text')) {
-            const setting = this._settings.get_string('highlight-color');
-            const color = /^#[0-9a-f]{6}$/i.test(setting) ? setting : DEFAULT_COLOR;
+            const color = this._highlightColor();
             // St's CSS parser does not support #rrggbbaa.
             const rgb = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)).join(', ');
             this._highlights = lines.map(() => {
@@ -185,8 +219,16 @@ export class SelectionOverlay {
                 return actor;
             });
         }
+        for (const grip of [this._startGrip, this._endGrip])
+            grip.style = `background-color: ${this._highlightColor()};`;
         this._setToolbar('', true);
-        this._selectWords(0, this._words.length - 1);
+        this._selectAll();
+        this._updateCursor();
+    }
+
+    _highlightColor() {
+        const setting = this._settings.get_string('highlight-color');
+        return /^#[0-9a-f]{6}$/i.test(setting) ? setting : DEFAULT_COLOR;
     }
 
     _connect(object, signal, callback) {
@@ -215,6 +257,7 @@ export class SelectionOverlay {
             accessible_name: accessibleName,
             child: content,
         });
+        button.set_cursor_type(Clutter.CursorType.POINTER);
         this._connect(button, 'clicked', onClicked);
         box.add_child(button);
         return button;
@@ -240,7 +283,10 @@ export class SelectionOverlay {
         this._words = [];
         this._range = null;
         this._textAnchor = null;
+        this._lastClick = null;
         this._floating.hide();
+        this._startGrip.hide();
+        this._endGrip.hide();
     }
 
     _reset() {
@@ -249,12 +295,55 @@ export class SelectionOverlay {
         this._selection = null;
         this._layoutSelection(null);
         this._setToolbar(SELECT_HINT, false);
+        this._reading = false;
+        this._root.set_cursor_type(Clutter.CursorType.CROSSHAIR);
         this._root.grab_key_focus();
     }
 
-    _selectWords(from, to) {
+    // The x position of the caret before and after each character. Tesseract only
+    // gives word boxes, so the UI font's proportions are stretched to fit.
+    _caretStops(layout, word) {
+        const characters = [...word.text];
+        const widths = characters.map((_character, index) => {
+            layout.set_text(characters.slice(0, index + 1).join(''), -1);
+            return layout.get_pixel_size()[0];
+        });
+        const scale = word.width / (widths.at(-1) || 1);
+        return [word.x, ...widths.map(width => word.x + width * scale)];
+    }
+
+    _caretAt(point) {
+        const word = this._words[this._wordAt(point)];
+        const distances = word.stops.map(stop => Math.abs(stop - point.x));
+        return word.start + distances.indexOf(Math.min(...distances));
+    }
+
+    // The selected part of each word, with its text and box cut to match.
+    _selectedWords() {
+        const [from, to] = this._range ?? [0, 0];
+        return this._words.flatMap(word => {
+            const length = word.stops.length - 1;
+            const first = Math.max(0, from - word.start);
+            const last = Math.min(length, to - word.start);
+            if (first >= last)
+                return [];
+            return [{
+                ...word,
+                text: [...word.text].slice(first, last).join(''),
+                x: word.stops[first],
+                width: word.stops[last] - word.stops[first],
+            }];
+        });
+    }
+
+    _selectAll() {
+        const last = this._words.at(-1);
+        this._select(0, last.start + last.stops.length - 1);
+    }
+
+    _select(from, to) {
         this._range = [Math.min(from, to), Math.max(from, to)];
-        const selected = this._words.slice(this._range[0], this._range[1] + 1);
+        const selected = this._selectedWords();
 
         this._highlights.forEach((actor, line) => {
             const words = selected.filter(word => word.line === line);
@@ -271,19 +360,42 @@ export class SelectionOverlay {
                 Math.round(bottom - top) + 2 * HIGHLIGHT_PADDING);
         });
 
-        // Below the last selected word, kept inside the overlay.
+        // Only a caret: nothing to grip or copy.
+        if (selected.length === 0) {
+            this._floating.hide();
+            this._startGrip.hide();
+            this._endGrip.hide();
+            return;
+        }
+
+        // Above the start and below the end, so they don't cover the text.
+        const first = selected[0];
         const last = selected.at(-1);
+        this._placeGrip(this._startGrip,
+            first.x - HIGHLIGHT_PADDING, first.y - HIGHLIGHT_PADDING - GRIP_SIZE / 2);
+        this._placeGrip(this._endGrip,
+            last.x + last.width + HIGHLIGHT_PADDING,
+            last.y + last.height + HIGHLIGHT_PADDING + GRIP_SIZE / 2);
+
+        // Below the last selected word, beside its grip and inside the overlay.
         const [, width] = this._floating.get_preferred_width(-1);
         const [, height] = this._floating.get_preferred_height(-1);
         this._floating.set_position(
-            Math.round(Math.max(0, Math.min(this._root.width - width, last.x + last.width))),
+            Math.round(Math.max(0, Math.min(this._root.width - width, last.x + last.width + GRIP_SIZE))),
             Math.round(Math.max(0, Math.min(this._root.height - height, last.y + last.height + 8))));
         this._floating.show();
     }
 
+    _placeGrip(grip, centerX, centerY) {
+        const clamp = (value, max) => Math.round(Math.max(0, Math.min(max, value - GRIP_SIZE / 2)));
+        grip.set_position(
+            clamp(centerX, this._root.width - GRIP_SIZE),
+            clamp(centerY, this._root.height - GRIP_SIZE));
+        grip.show();
+    }
+
     _copySelected() {
-        if (this._range)
-            this._copy(this._words.slice(this._range[0], this._range[1] + 1));
+        this._copy(this._selectedWords());
     }
 
     _copy(words) {
@@ -315,6 +427,15 @@ export class SelectionOverlay {
             actor.opacity = opacity;
     }
 
+    _countClicks(time, {x, y}) {
+        const last = this._lastClick;
+        const repeated = last && time - last.time <= CLICK_TIME &&
+            Math.hypot(x - last.x, y - last.y) <= CLICK_DISTANCE;
+        const count = repeated ? last.count % 3 + 1 : 1;
+        this._lastClick = {time, x, y, count};
+        return count;
+    }
+
     _onButtonPress(_actor, event) {
         if (this._isToolbarEvent(event))
             return Clutter.EVENT_PROPAGATE;
@@ -328,10 +449,33 @@ export class SelectionOverlay {
             return Clutter.EVENT_PROPAGATE;
 
         const point = this._localPoint(event);
-        const word = this._wordAt(point, 6);
-        if (word >= 0) {
-            this._textAnchor = word;
-            this._selectWords(word, word);
+        const source = global.stage.get_event_actor(event);
+        if (source === this._startGrip || source === this._endGrip) {
+            const atStart = source === this._startGrip;
+            const selected = this._selectedWords();
+            const word = atStart ? selected[0] : selected.at(-1);
+            this._textAnchor = this._range[atStart ? 1 : 0];
+            this._dragOffset = {
+                x: (atStart ? word.x : word.x + word.width) - point.x,
+                y: word.y + word.height / 2 - point.y,
+            };
+            return Clutter.EVENT_STOP;
+        }
+
+        const index = this._wordAt(point, WORD_HIT_DISTANCE);
+        if (index >= 0) {
+            const clicks = this._countClicks(event.get_time(), point);
+            if (clicks === 1) {
+                this._textAnchor = this._caretAt(point);
+                this._dragOffset = {x: 0, y: 0};
+                this._select(this._textAnchor, this._textAnchor);
+                return Clutter.EVENT_STOP;
+            }
+            // Double click takes the word, triple click its line.
+            const word = this._words[index];
+            const line = this._words.filter(other => other.line === word.line);
+            const [first, last] = clicks === 2 ? [word, word] : [line[0], line.at(-1)];
+            this._select(first.start, last.start + last.stops.length - 1);
             return Clutter.EVENT_STOP;
         }
 
@@ -342,11 +486,16 @@ export class SelectionOverlay {
 
     _onMotion(_actor, event) {
         if (this._textAnchor !== null) {
-            this._selectWords(this._textAnchor, this._wordAt(this._localPoint(event)));
+            const {x, y} = this._localPoint(event);
+            this._select(this._textAnchor,
+                this._caretAt({x: x + this._dragOffset.x, y: y + this._dragOffset.y}));
+            this._root.set_cursor_type(Clutter.CursorType.TEXT);
             return Clutter.EVENT_STOP;
         }
-        if (!this._dragStart)
+        if (!this._dragStart) {
+            this._updateCursor(this._localPoint(event));
             return Clutter.EVENT_PROPAGATE;
+        }
 
         this._selection = this._rectFromPoints(this._dragStart, this._localPoint(event));
         this._layoutSelection(this._selection);
@@ -377,6 +526,8 @@ export class SelectionOverlay {
             height: this._selection.height,
         };
         this._setToolbar('Reading text…', false);
+        this._reading = true;
+        this._updateCursor();
         this._callbacks.onSelection(region);
         return Clutter.EVENT_STOP;
     }
@@ -394,7 +545,7 @@ export class SelectionOverlay {
                 return Clutter.EVENT_STOP;
             case Clutter.KEY_a:
             case Clutter.KEY_A:
-                this._selectWords(0, this._words.length - 1);
+                this._selectAll();
                 return Clutter.EVENT_STOP;
             }
         }
@@ -411,8 +562,22 @@ export class SelectionOverlay {
         return false;
     }
 
+    // Busy while reading, a text beam over words, otherwise a crosshair.
+    // Buttons and toolbars set their own cursor.
+    _updateCursor(point = this._toLocal(...global.get_pointer())) {
+        let type = Clutter.CursorType.CROSSHAIR;
+        if (this._reading)
+            type = Clutter.CursorType.PROGRESS;
+        else if (this._wordAt(point, WORD_HIT_DISTANCE) >= 0)
+            type = Clutter.CursorType.TEXT;
+        this._root.set_cursor_type(type);
+    }
+
     _localPoint(event) {
-        const [stageX, stageY] = event.get_coords();
+        return this._toLocal(...event.get_coords());
+    }
+
+    _toLocal(stageX, stageY) {
         return {
             x: Math.max(0, Math.min(this._root.width, stageX - this._origin.x)),
             y: Math.max(0, Math.min(this._root.height, stageY - this._origin.y)),

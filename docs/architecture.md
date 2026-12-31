@@ -24,6 +24,32 @@ Two things run separately:
 | `stylesheet.css` | How the overlay looks |
 | `schemas/` | Settings and their default values |
 
+## How it ties together
+
+GNOME loads `extension.js`, and `extension.js` imports my other files:
+
+```js
+import {captureArea} from './capture/screenshot.js';
+import {copyText} from './services/clipboard.js';
+import {recognizeText} from './services/ocr.js';
+import {linesToText, SelectionOverlay} from './ui/selection.js';
+```
+
+The imports that start with `gi://` are GNOME's own libraries:
+
+| Library | What I use it for |
+| --- | --- |
+| `Gio` | Running Tesseract, files, settings and cancelling |
+| `GLib` | The 30-second time limit and finding Tesseract |
+| `St` | The panel icon, overlay widgets and clipboard |
+| `Clutter` | Mouse and keyboard events |
+| `Shell` | The screenshot, and when the shortcut and overlay work |
+| `Meta` | Options for the shortcut |
+
+The imports that start with `resource:///` are GNOME Shell's JavaScript, such as `Main` for the panel, shortcut, overlay and notifications.
+
+The settings window uses different libraries, `Adw`, `Gtk` and `Gdk`, because it runs outside GNOME Shell.
+
 ## The flow
 
 ```text

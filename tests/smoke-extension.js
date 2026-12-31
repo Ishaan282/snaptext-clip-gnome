@@ -121,6 +121,51 @@ export default class SnapTextTest extends Extension {
         await press(Clutter.KEY_Control_L, Clutter.KEY_c);
         this._check('Ctrl+C copies and closes', await clipboardText() === TEXT && !overlay());
 
+        await open();
+        await select();
+        const words = () => overlay()._words;
+        const [originX, originY] = overlay()._root.get_transformed_position();
+        const at = (index, stop) => [originX + words()[index].stops[stop],
+            originY + words()[index].y + words()[index].height / 2];
+        const copied = async () => {
+            clipboard.set_text(St.ClipboardType.CLIPBOARD, '');
+            await press(Clutter.KEY_Control_L, Clutter.KEY_c);
+            return clipboardText();
+        };
+        const dragGrip = async (grip, [fromX, fromY], [toX, toY]) => {
+            const [x, y] = grip.get_transformed_position().map(value => value + grip.width / 2);
+            await drag(x, y, x + toX - fromX, y + toY - fromY);
+        };
+        await dragGrip(overlay()._startGrip, at(0, 0), at(1, 0));
+        await dragGrip(overlay()._endGrip, at(words().length - 1, 5), at(2, 4));
+        await this._screenshot('grips');
+        this._check('grips change the selected text', await copied() === 'SnapText from');
+
+        await open();
+        await select();
+        await drag(...at(1, 4), ...at(2, 2));
+        await this._screenshot('letters');
+        this._check('dragging selects from letter to letter', await copied() === 'Text fr');
+
+        const click = async (times, [x, y]) => {
+            await move(x, y);
+            for (let count = 0; count < times; count++) {
+                for (const state of [Clutter.ButtonState.PRESSED, Clutter.ButtonState.RELEASED]) {
+                    pointer.notify_button(now(), Clutter.BUTTON_PRIMARY, state);
+                    await sleep(40);
+                }
+            }
+        };
+        await open();
+        await select();
+        await click(2, at(1, 3));
+        this._check('double click selects a word', await copied() === 'SnapText');
+
+        await open();
+        await select();
+        await click(3, at(1, 3));
+        this._check('triple click selects a line', await copied() === TEXT.split('\n')[0]);
+
         const settings = snaptext.stateObj._settings;
         settings.set_boolean('join-lines', true);
         settings.set_boolean('low-contrast', true);

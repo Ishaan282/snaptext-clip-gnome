@@ -29,7 +29,7 @@ tesseract stdin stdout -l eng --psm 11 -c thresholding_method=0 tsv
 It sends the picture in through `stdin` and gets a table of words and their positions back through `stdout`. `-l eng` is the language from Settings. Tesseract then exits.
 
 **6. The words are highlighted.**
-`_parseTsv()` turns the table into lines of words, and `showResult()` draws a colored box over each line. Dragging across words calls `_selectWords()` to select only those.
+`_parseTsv()` turns the table into lines of words, and `showResult()` draws a colored box over each line. Dragging calls `_select()` to select only that part, letter by letter. Letter positions are estimated from each word's box.
 
 **7. The text is copied.**
 `copyText()` in `services/clipboard.js` calls GNOME's `St.Clipboard.set_text()`. This happens right away, or when you press a copy button if **Copy immediately** is off.
