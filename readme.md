@@ -80,3 +80,11 @@ These are not limits: dense screens, more languages or low-contrast mode may nee
 | [prefs.js](prefs.js) | Settings window |
 | [schemas/](schemas/) | Settings and their defaults |
 | [tests/](tests/) | The test that the installer runs |
+
+## Contributing
+
+Contributions are welcome. Open an issue to discuss a bug or idea, or submit a pull request with an improvement. Contributions are licensed under GPL-3.0-or-later.
+
+## License
+
+SnapText is licensed under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).

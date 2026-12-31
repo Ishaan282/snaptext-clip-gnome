@@ -7,7 +7,14 @@ set -euo pipefail
 package=$(readlink -f "$1")
 here=$(dirname "$(readlink -f "$0")")
 root=${KEEP:-$(mktemp -d)}
-[ -n "${KEEP:-}" ] || trap 'rm -rf "$root"' EXIT
+
+# The session's document portal can leave a dead FUSE mount in the runtime
+# directory, which rm cannot remove. Cleanup must not change the test's result.
+cleanup() {
+    fusermount3 -u -z "$root/run/doc" 2>/dev/null || true
+    [ -n "${KEEP:-}" ] || rm -rf "$root" || true
+}
+trap cleanup EXIT
 
 export HOME=$root/home XDG_RUNTIME_DIR=$root/run
 export XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share XDG_CACHE_HOME=$HOME/.cache
