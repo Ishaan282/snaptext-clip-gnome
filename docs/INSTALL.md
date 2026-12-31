@@ -1,5 +1,20 @@
 # Installing and updating SnapText
 
+SnapText is a GNOME Shell extension and needs GNOME 51.
+
+## Requirements
+
+| Distro | Install command |
+| --- | --- |
+| Fedora 45 | `sudo dnf install tesseract tesseract-langpack-eng` |
+| Arch | `sudo pacman -S tesseract tesseract-data-eng` |
+| Debian testing or unstable | `sudo apt install tesseract-ocr tesseract-ocr-eng` |
+| Ubuntu 26.10 | `sudo apt install tesseract-ocr tesseract-ocr-eng` |
+
+Then run `./install.sh`. It detects your distro to suggest the right command for a missing tool; to name it yourself, use `./install.sh --distro arch` (or `fedora`, `debian`, `ubuntu`).
+
+## Commands
+
 Run all commands from the project folder. After installing or updating, log out and back in, because GNOME on Wayland only loads extension code at login. Changes to settings apply right away.
 
 | Task | Command |
@@ -12,7 +27,7 @@ Run all commands from the project folder. After installing or updating, log out 
 
 ## Add a language
 
-English is installed with SnapText's requirements. To read text in another language:
+English is installed with SnapText's requirements. To read text in another language (Fedora commands shown; other distros use the package names in the pattern above, such as `tesseract-data-hin` on Arch or `tesseract-ocr-hin` on Debian and Ubuntu):
 
 1. Find its package:
 

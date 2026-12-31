@@ -12,10 +12,14 @@ Everything runs on your computer. Text recognition uses [Tesseract](https://gith
 
 ## Install
 
+SnapText is **only a GNOME Shell extension** (GNOME 51); it doesn't work on KDE, Xfce or other desktops. On Fedora:
+
 ```sh
 sudo dnf install tesseract tesseract-langpack-eng
 ./install.sh
 ```
+
+For Arch, Debian and Ubuntu, see [docs/INSTALL.md](docs/INSTALL.md#requirements).
 
 Then log out and back in. The installer first tests SnapText in a separate, invisible GNOME session, so a broken version never reaches your desktop.
 

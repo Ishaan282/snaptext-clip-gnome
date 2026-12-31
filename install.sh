@@ -9,7 +9,7 @@ die() { echo "Error: $*" >&2; exit 1; }
 
 usage() {
     cat <<USAGE
-Usage: ./install.sh [option]
+Usage: ./install.sh [--distro NAME] [option]
 
   (no option)    Test, then install or update SnapText
   --skip-check   Install without the test
@@ -17,11 +17,47 @@ Usage: ./install.sh [option]
   --port         Add the installed GNOME version to metadata.json if the test
                  passes on it, then install
   --uninstall    Remove SnapText (settings are kept)
+
+  --distro NAME  fedora, arch, debian or ubuntu; only changes the
+                 command suggested for a missing tool (default: detected)
 USAGE
 }
 
+detect_distro() {
+    (
+        . /etc/os-release 2>/dev/null
+        for id in ${ID:-} ${ID_LIKE:-}; do
+            case $id in
+                fedora|arch|debian|ubuntu) echo "$id"; exit ;;
+            esac
+        done
+    )
+}
+
+# Prints the command that installs tool $1 on $distro.
+install_hint() {
+    local command package
+    case $distro in
+        fedora) command='sudo dnf install' ;;
+        arch) command='sudo pacman -S' ;;
+        debian|ubuntu) command='sudo apt install' ;;
+        *) echo "Install '$1' with your package manager."; return ;;
+    esac
+    case $distro:$1 in
+        *:gnome-shell|*:gnome-extensions) package=gnome-shell ;;
+        debian:glib-compile-schemas|ubuntu:glib-compile-schemas) package=libglib2.0-bin ;;
+        *:glib-compile-schemas) package=glib2 ;;
+        arch:python3) package=python ;;
+        *:python3) package=python3 ;;
+        fedora:tesseract) package='tesseract tesseract-langpack-eng' ;;
+        arch:tesseract) package='tesseract tesseract-data-eng' ;;
+        debian:tesseract|ubuntu:tesseract) package='tesseract-ocr tesseract-ocr-eng' ;;
+    esac
+    echo "Run: $command $package"
+}
+
 need() {
-    command -v "$1" >/dev/null || die "'$1' is missing. Run: sudo dnf install $2"
+    command -v "$1" >/dev/null || die "'$1' is missing. $(install_hint "$1")"
 }
 
 shell_version() {
@@ -70,26 +106,37 @@ if sys.argv[1] not in enabled:
 PY
 }
 
-mode=${1:-install}
-case $mode in
-    -h|--help) usage; exit ;;
-    install|--skip-check|--check|--port) ;;
-    --uninstall)
-        # Works without a running Shell, so it can be used from a text console.
-        target="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$UUID"
-        [ -e "$target" ] || die "SnapText is not installed."
-        rm -rf "$target"
-        echo "SnapText removed. Log out and back in to finish."
-        exit ;;
-    *) usage >&2; exit 2 ;;
+mode=install
+distro=
+while [ $# -gt 0 ]; do
+    case $1 in
+        -h|--help) usage; exit ;;
+        --distro) [ $# -gt 1 ] || die "--distro needs a name."; distro=$2; shift ;;
+        --distro=*) distro=${1#*=} ;;
+        install|--skip-check|--check|--port|--uninstall) mode=$1 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    shift
+done
+case $distro in
+    '') distro=$(detect_distro) ;;
+    fedora|arch|debian|ubuntu) ;;
+    *) die "unknown distro '$distro'. Use fedora, arch, debian or ubuntu." ;;
 esac
 
+if [ "$mode" = --uninstall ]; then
+    # Works without a running Shell, so it can be used from a text console.
+    target="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$UUID"
+    [ -e "$target" ] || die "SnapText is not installed."
+    rm -rf "$target"
+    echo "SnapText removed. Log out and back in to finish."
+    exit
+fi
+
 [ "$(id -u)" -ne 0 ] || die "run this as your normal user, not with sudo."
-need gnome-shell gnome-shell
-need gnome-extensions gnome-shell
-need glib-compile-schemas glib2
-need python3 python3
-need tesseract "tesseract tesseract-langpack-eng"
+for tool in gnome-shell gnome-extensions glib-compile-schemas python3 tesseract; do
+    need "$tool"
+done
 
 version=$(shell_version)
 if [ "$mode" != --port ] && ! supports "$version"; then
