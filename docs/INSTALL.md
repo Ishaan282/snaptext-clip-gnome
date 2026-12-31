@@ -1,6 +1,6 @@
 # Installing and updating SnapText
 
-Run all commands from the project folder. Every change needs a logout and login, because GNOME on Wayland only loads extension code at login.
+Run all commands from the project folder. After installing or updating, log out and back in, because GNOME on Wayland only loads extension code at login. Changes to settings apply right away.
 
 | Task | Command |
 | --- | --- |
@@ -9,6 +9,28 @@ Run all commands from the project folder. Every change needs a logout and login,
 | Install without the test | `./install.sh --skip-check` |
 | Support a new GNOME version | `./install.sh --port` |
 | Uninstall | `./install.sh --uninstall` |
+
+## Add a language
+
+English is installed with SnapText's requirements. To read text in another language:
+
+1. Find its package:
+
+   ```sh
+   dnf search tesseract-langpack
+   ```
+
+2. Install it, for example Hindi:
+
+   ```sh
+   sudo dnf install tesseract-langpack-hin
+   ```
+
+3. Close and reopen SnapText's Settings, then turn on `hin` under **Languages**.
+
+No logout is needed. Common codes: `hin` Hindi, `deu` German, `fra` French, `spa` Spanish, `jpn` Japanese, `chi_sim` Simplified Chinese, `ara` Arabic.
+
+Turn on only the languages you need, because each one makes recognition slower. To check what is installed, run `tesseract --list-langs`.
 
 ## Change the code and update
 

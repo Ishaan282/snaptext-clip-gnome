@@ -1,37 +1,69 @@
 # How SnapText works
 
-SnapText lets you copy text you can see on screen but can't normally select, such as text in an image or a video.
+SnapText runs inside GNOME Shell, so it can call GNOME's functions directly. Tesseract, which reads the text, is a separate program that SnapText starts when needed.
 
-## What happens when you use it
+```text
+Shortcut → Dimmed screen → Drag → Screenshot → Tesseract → Highlight → Clipboard
+ GNOME         GNOME                 GNOME        OCR         GNOME       GNOME
+```
 
-1. **You press `Super` + `Shift` + `T`.** The screen dims.
-2. **You drag a box** around the text.
-3. **SnapText takes a picture** of only that box.
-4. **A text reader called Tesseract reads the picture.** It runs on your computer.
-5. **The text is copied.** You can paste it anywhere.
-6. **The words are highlighted** on screen. To copy only some of them, drag across those words and press `Ctrl` + `C`.
+**1. You log in.**
+GNOME loads `extension.js` and calls `enable()`. SnapText asks GNOME for a panel icon with `Main.panel.addToStatusArea()` and for the shortcut with `Main.wm.addKeybinding()`. Then it waits; nothing runs in the background.
 
-Press `Esc` or right-click to close it at any time. You can also start from the SnapText icon in the top bar. If reading takes more than 30 seconds, SnapText gives up and asks you to try a smaller area.
+**2. You press `Super` + `Shift` + `T`.**
+GNOME calls `_toggleOverlay()`, which calls `open()` in `ui/selection.js`. This puts a dimmed layer over the screen with `Main.uiGroup.add_child()` and takes over the mouse and keyboard with `Main.pushModal()`.
 
-## The parts
+**3. You drag over some text.**
+`_onButtonPress()`, `_onMotion()` and `_onButtonRelease()` follow the mouse and draw the selection. When you let go, `_extractText()` in `extension.js` takes over.
 
-| Part | What it does | File |
+**4. SnapText takes a picture of that area.**
+The dimmed layer turns invisible for a moment, and `captureArea()` in `capture/screenshot.js` calls GNOME's `Shell.Screenshot.screenshot_area()`. The picture stays in memory and is never saved or uploaded.
+
+**5. Tesseract reads the picture.**
+`recognizeText()` in `services/ocr.js` starts Tesseract with `Gio.SubprocessLauncher`, as if you had run this in a terminal:
+
+```sh
+tesseract stdin stdout -l eng --psm 11 -c thresholding_method=0 tsv
+```
+
+It sends the picture in through `stdin` and gets a table of words and their positions back through `stdout`. `-l eng` is the language from Settings. Tesseract then exits.
+
+**6. The words are highlighted.**
+`_parseTsv()` turns the table into lines of words, and `showResult()` draws a colored box over each line. Dragging across words calls `_selectWords()` to select only those.
+
+**7. The text is copied.**
+`copyText()` in `services/clipboard.js` calls GNOME's `St.Clipboard.set_text()`. This happens right away, or when you press a copy button if **Copy immediately** is off.
+
+**8. You close it.**
+`close()` removes the layer and gives the mouse and keyboard back with `Main.popModal()`. SnapText goes back to waiting.
+
+**If something goes wrong,** such as a missing language, SnapText closes the layer and shows the reason with `Main.notify()`. Recognition is stopped after 30 seconds.
+
+## File flow
+
+GNOME starts everything. It reads `metadata.json` to check the GNOME version, imports `extension.js`, creates the class it exports, and calls `enable()`. No SnapText file starts `extension.js` itself.
+
+```text
+GNOME Shell
+├── metadata.json               name, supported GNOME versions
+├── stylesheet.css              colors and spacing, loaded by GNOME
+└── extension.js                main file: starts and connects everything
+    ├── schemas/                settings and defaults
+    ├── icons/                  panel icon
+    ├── ui/selection.js         the overlay: everything you see and click
+    ├── capture/screenshot.js   takes the picture
+    ├── services/ocr.js         runs Tesseract
+    └── services/clipboard.js   copies the text
+
+GNOME extension settings (separate process)
+└── prefs.js                    settings window, uses the same schemas/
+```
+
+The files under `extension.js` don't import each other. `ui/selection.js` reports back through functions that `extension.js` gives it:
+
+| You do this | `ui/selection.js` calls | `extension.js` then |
 | --- | --- | --- |
-| Manager | Listens for the shortcut and tells the other parts what to do | `extension.js` |
-| Screen overlay | Dims the screen and lets you pick an area and words | `ui/selection.js` |
-| Camera | Takes the picture of your box | `capture/screenshot.js` |
-| Reader | Sends the picture to Tesseract and collects the words | `services/ocr.js` |
-| Clipboard | Holds the copied text so you can paste it | `services/clipboard.js` |
-| Settings window | Lets you change how SnapText behaves | `prefs.js` |
-| Installer | Tests SnapText in a hidden session, then installs it | `install.sh` |
-
-## Good to know
-
-- Your pictures and text are not sent anywhere, and SnapText saves no screenshots.
-- It can misread words, so check anything important after you paste it.
-- Columns and indentation are not kept.
-- Copying happens automatically, so it replaces whatever you had copied before. You can turn off **Copy immediately** in Settings.
-- In Settings you can also change the shortcut, languages, colors and more.
-- For faint text, try **Low-contrast mode** in Settings.
-
-For the technical details, see [architecture.md](architecture.md).
+| Finish a selection | `onSelection` | Captures the area and reads the text |
+| Press a copy button | `onCopy` | Copies the text and closes the overlay |
+| Go back or start a new selection | `onReset` | Stops the current recognition |
+| Close the overlay | `onClose` | Stops recognition and forgets the overlay |

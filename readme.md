@@ -36,7 +36,7 @@ Open **Settings** from the panel icon, or SnapText's row in the Extensions app. 
 
 **Low-contrast mode** finds more faint or dimmed text, but can misread clear text, so it is off by default.
 
-To add a language, install its package (for example `sudo dnf install tesseract-langpack-deu`) and reopen Settings.
+To read other languages, see [Add a language](docs/INSTALL.md#add-a-language).
 
 ## Known limits
 
@@ -45,7 +45,7 @@ To add a language, install its package (for example `sudo dnf install tesseract-
 
 ## Code layout
 
-For a plain-language overview, see [docs/how-it-works.md](docs/how-it-works.md).
+[docs/how-it-works.md](docs/how-it-works.md) explains the steps from shortcut to clipboard.
 
 | Path | Purpose |
 | --- | --- |
