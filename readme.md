@@ -2,7 +2,7 @@
 
 ## Demo
 
-<video src="media/snaptext-demo-1.mp4" controls></video>
+![SnapText demo](media/snaptext-demo-1.gif)
 
 Copy text from anything on your screen: images, videos, error dialogs, apps that don't let you select.
 
